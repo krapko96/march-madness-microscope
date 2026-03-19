@@ -17,6 +17,7 @@ from analysis.base import Analysis
 from analysis.data_loader import TournamentData
 from analysis.plotting import (
     COLORS,
+    TIER_COLORS,
     add_source_note,
     create_figure,
 )
@@ -30,10 +31,10 @@ _TOTAL_SECS = 2400  # 40 minutes regulation
 _BUCKET_SECS = 30   # time bucket size for trajectory
 
 _TIERS: dict[str, tuple[int, int, str]] = {
-    "Minor (1–4)":      (1,  4,  "#94a3b8"),   # grey — slate-400
-    "Mild (5–6)":       (5,  6,  "#38bdf8"),   # sky-400
-    "Major (7–9)":      (7,  9,  "#fb923c"),   # orange-400
-    "Cinderella (10+)": (10, 99, "#f87171"),   # red-400
+    "Minor (1-4)":      (1,  4,  TIER_COLORS["Minor (1-4)"]),
+    "Mild (5-6)":       (5,  6,  TIER_COLORS["Mild (5-6)"]),
+    "Major (7-9)":      (7,  9,  TIER_COLORS["Major (7-9)"]),
+    "Cinderella (10+)": (10, 99, TIER_COLORS["Cinderella (10+)"]),
 }
 
 
@@ -88,6 +89,7 @@ class ChokeClock(Analysis):
             pbp_upsets["score_diff"],
             -pbp_upsets["score_diff"],
         )
+        pbp_upsets["dog_score_diff"] = -pbp_upsets["fav_score_diff"]
 
         pbp_upsets = pbp_upsets[pbp_upsets["secs_remaining_absolute"].notna()].copy()
         pbp_upsets["secs_elapsed"] = _TOTAL_SECS - pbp_upsets["secs_remaining_absolute"].clip(lower=0)
@@ -97,7 +99,7 @@ class ChokeClock(Analysis):
         # --- tiered averages ---
         trajectory = (
             pbp_upsets.groupby(["tier", "time_bucket"])
-            .agg(avg_fav_diff=("fav_score_diff", "mean"))
+            .agg(avg_dog_diff=("dog_score_diff", "mean"))
             .reset_index()
         )
         trajectory["minutes_elapsed"] = trajectory["time_bucket"] / 60
@@ -106,7 +108,7 @@ class ChokeClock(Analysis):
         # --- spaghetti: per-game, per-bucket traces ---
         spaghetti = (
             pbp_upsets.groupby(["tier", "game_id", "time_bucket"])
-            .agg(fav_score_diff=("fav_score_diff", "last"))
+            .agg(dog_score_diff=("dog_score_diff", "last"))
             .reset_index()
         )
         spaghetti["minutes_elapsed"] = spaghetti["time_bucket"] / 60
@@ -120,13 +122,16 @@ class ChokeClock(Analysis):
         return trajectory
 
     def plot(self, results: pd.DataFrame) -> Figure:
-        fig, ax = create_figure(
-            title="The Choke Clock",
-            subtitle="Score differential over game time — upset games by seed gap",
-            figsize=(14, 8),
-        )
+        fig, ax = create_figure(figsize=(14, 8))
 
-        ax.axhline(0, color=COLORS["neutral"], linewidth=1.0, linestyle="-", alpha=0.5)
+        ax.axhline(
+            0,
+            color="#e2e8f0",
+            linewidth=1.8,
+            linestyle="-",
+            alpha=0.9,
+            zorder=2,
+        )
         ax.axvline(20, color=COLORS["neutral"], linewidth=0.8, linestyle=":", alpha=0.4)
 
         legend_handles = []
@@ -140,14 +145,14 @@ class ChokeClock(Analysis):
             for _, game_df in spaghetti_tier.groupby("game_id"):
                 ax.plot(
                     game_df["minutes_elapsed"],
-                    game_df["fav_score_diff"],
+                    game_df["dog_score_diff"],
                     color=color, alpha=0.07, linewidth=0.6, zorder=1,
                 )
 
             # bold average line
             ax.plot(
                 tier_data["minutes_elapsed"],
-                tier_data["avg_fav_diff"],
+                tier_data["avg_dog_diff"],
                 color=color, linewidth=2.8, zorder=3,
             )
 
@@ -160,19 +165,19 @@ class ChokeClock(Analysis):
         # halftime label positioned after data is plotted
         yl = ax.get_ylim()
         ax.text(20.3, yl[0] + (yl[1] - yl[0]) * 0.05,
-                "Halftime", color=COLORS["neutral"], fontsize=8, va="bottom")
+                "Halftime", color=COLORS["neutral"], fontsize=12, va="bottom")
 
         ax.set_xlabel("Minutes Elapsed")
-        ax.set_ylabel("Avg Score Differential (Fav − Underdog)")
+        ax.set_ylabel("Avg Score Differential (Underdog − Fav)")
         ax.set_xlim(0, 40)
-        ax.legend(handles=legend_handles, loc="lower left", fontsize=9)
+        ax.legend(handles=legend_handles, loc="lower left")
 
         # --- Footer ---
         fig.text(
-            0.13, 0.02,
+            0.01, 0.01,
             f"n = {self._n_upsets} upset games (2009–2025)",
-            fontsize=8, color=COLORS["neutral"],
+            fontsize=12, color=COLORS["neutral"],
         )
         add_source_note(fig)
-        fig.tight_layout(rect=[0, 0.04, 1, 0.95])
+        fig.tight_layout(rect=[0, 0.03, 1, 1.0])
         return fig

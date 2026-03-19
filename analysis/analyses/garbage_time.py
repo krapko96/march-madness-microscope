@@ -65,18 +65,13 @@ class GarbageTime(Analysis):
         return plays[["minutes_remaining", "abs_score_diff"]].copy()
 
     def plot(self, results: pd.DataFrame) -> Figure:
-        fig, ax = create_figure(
-            title="The Point of No Return",
-            subtitle=(
-                "Every play in the NCAA Tournament mapped by time remaining"
-                " and score margin"
-            ),
-            figsize=(14, 8),
-        )
+        fig, ax = create_figure(figsize=(14, 8))
 
+        # Start from #1e3a5a (not #1e293b which is identical to the axes bg)
+        # so low-density hexbins are visible against the dark background.
         cmap = LinearSegmentedColormap.from_list(
             "garbage",
-            ["#1e293b", "#1e3a5a", "#2563EB", "#93c5fd"],
+            ["#1e3a5a", "#2563EB", "#60a5fa", "#93c5fd"],
             N=256,
         )
 
@@ -114,22 +109,11 @@ class GarbageTime(Analysis):
         ax.text(
             8,
             30,
-            f"{self._garbage_pct:.1%} of all plays\nare garbage time",
-            fontsize=13,
+            "(where one team has a >90% win probability)",
+            fontsize=17,
             fontweight="bold",
             color=_BOUNDARY_COLOR,
             alpha=0.9,
-            ha="center",
-            va="center",
-            zorder=6,
-        )
-        ax.text(
-            8,
-            25,
-            "Garbage time = one team has ≥90% win probability",
-            fontsize=8,
-            color=_BOUNDARY_COLOR,
-            alpha=0.5,
             ha="center",
             va="center",
             zorder=6,
@@ -144,7 +128,7 @@ class GarbageTime(Analysis):
             0.5,
             "Halftime",
             color=COLORS["neutral"],
-            fontsize=8,
+            fontsize=12,
             va="bottom",
         )
 
@@ -153,20 +137,21 @@ class GarbageTime(Analysis):
         ax.set_xlabel("Minutes Remaining")
         ax.set_ylabel("Absolute Score Differential")
 
-        # Colorbar
-        cb = fig.colorbar(hb, ax=ax, shrink=0.6, pad=0.02)
-        cb.set_label("Play density", fontsize=9, color="#94a3b8")
+        # Horizontal colorbar at bottom
+        cbar_ax = fig.add_axes([0.25, 0.08, 0.50, 0.02])
+        cb = fig.colorbar(hb, cax=cbar_ax, orientation="horizontal")
+        cb.set_label("Play density", fontsize=13, color="#94a3b8")
         cb.ax.tick_params(colors="#94a3b8")
         cb.outline.set_edgecolor("#334155")
 
         # Footer
         fig.text(
-            0.13,
-            0.02,
+            0.01,
+            0.01,
             f"n = {self._total_plays:,} plays · NCAA Tournament",
-            fontsize=8,
+            fontsize=12,
             color=COLORS["neutral"],
         )
         add_source_note(fig)
-        fig.tight_layout(rect=[0, 0.04, 1, 0.95])
+        fig.tight_layout(rect=[0, 0.12, 1, 1.0])
         return fig

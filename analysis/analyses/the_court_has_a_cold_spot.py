@@ -20,7 +20,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from matplotlib.cm import ScalarMappable
-from matplotlib.colors import TwoSlopeNorm
+from matplotlib.colors import LinearSegmentedColormap, TwoSlopeNorm
 from matplotlib.figure import Figure
 from matplotlib.patches import Arc, Circle, Rectangle
 
@@ -32,24 +32,46 @@ from analysis.plotting import COLORS, add_source_note
 # Constants
 # ---------------------------------------------------------------------------
 
+# ESPN coordinate system (confirmed from data):
+#   x ∈ [0, 50]  — court width in feet, center at x=25
+#   y             — distance from basket center in feet; basket/rim at y≈0,
+#                   y increases toward half court
+#
+# Real-court geometry in this coordinate system:
+#   Basket center:   (25, 0)         — matches ESPN shot data
+#   Backboard:       y ≈ -1.25       — 15" behind basket center
+#   Baseline:        y ≈ -5.25       — 4 ft from backboard to baseline + 1.25 ft rim offset
+#   Free-throw line: y ≈ 13.75       — 15 ft from backboard face = 15 - 1.25 from basket
+#   Paint top:       y = 13.75       — (= FT line, 19 ft from baseline: -5.25 + 19 = 13.75)
+#   3-pt arc:        r = 22.15 ft from basket center (NCAA distance: 22 ft 1¾ in)
 _BASKET_X = 25.0
 _BASKET_Y = 0.0
+_BASELINE_Y = -5.25       # 4 ft (backboard setback) + 1.25 ft (rim offset) behind basket
+_BACKBOARD_Y = -1.25      # 15 inches behind basket center
+_FT_LINE_Y = 13.75        # 15 ft from backboard face − 1.25 ft rim offset
+_PAINT_LEFT_X = 19.0      # 25 − 6 (NCAA lane is 12 ft wide)
+_PAINT_WIDTH = 12.0       # NCAA lane width
+_PAINT_HEIGHT = 19.0      # 19 ft from baseline to FT line (standard NCAA)
 
 _BIN_SIZE = 5          # grid cell side length in ESPN coordinate units
-_MIN_ATTEMPTS = 20     # minimum FGA per zone to render (avoids noise)
-_MIN_ATTEMPTS_FF = 12  # lower threshold for Final Four+ (smaller sample)
+_MIN_ATTEMPTS = 12     # minimum FGA per zone to render (avoids noise)
 
 # Round grouping
 _FIRST_WEEKEND_ROUNDS = {"First Four", "Round of 64", "Round of 32"}
 _FINAL_FOUR_ROUNDS = {"Final Four", "Championship"}
 
-_GROUP_FIRST_WEEKEND = "First Weekend"
+_GROUP_FIRST_WEEKEND = "Round of 64 & 32"
 _GROUP_FINAL_FOUR = "Final Four+"
-_GROUP_ALL = "All Rounds"
 
 # Court line color (muted on dark bg)
 _COURT_COLOR = "#94a3b8"
 _COURT_ALPHA = 0.55
+
+# Crop the court view to the shooting zone.
+# Show from slightly below the baseline (_BASELINE_Y − 1 ≈ −6.25) up to
+# y=32 — enough padding above the three-point arc (peaks at y≈22).
+_COURT_CROP_Y_MAX = 32
+_COURT_CROP_Y_MIN = _BASELINE_Y - 1.0  # ≈ -6.25, gives ~1 ft padding below baseline
 
 
 # ---------------------------------------------------------------------------
@@ -112,72 +134,106 @@ def _infer_rounds(schedule: pd.DataFrame) -> pd.DataFrame:
 # ---------------------------------------------------------------------------
 
 def _draw_half_court(ax: plt.Axes) -> None:
-    """Draw a half-court outline on ax using ESPN coordinate conventions.
+    """Draw a half-court outline on *ax* using ESPN coordinate conventions.
 
-    ESPN coords: x in [0, 50], y in [0, 47]. Basket at (25, 0). Baseline at y=0.
+    ESPN shot coordinates (confirmed from data):
+      x ∈ [0, 50]  — court width in feet, x=25 at center.
+      y             — feet from basket center; y=0 at rim, y increases
+                      toward half court.
+
+    All court features are positioned relative to the **basket at (25, 0)**
+    using real NCAA measurements:
+      Baseline:        y = −5.25  (behind the basket)
+      Paint (lane):    x = 19–31, y = −5.25 … 13.75  (12 ft wide × 19 ft deep)
+      Free-throw line: y = 13.75  (15 ft from backboard − 1.25 ft rim offset)
+      Three-point arc: r = 22.15 ft from basket center  (NCAA 22 ft 1¾ in)
+      Restricted area: r = 4 ft from basket center
     """
-    lw = 1.4
+    lw = 1.6
     kw = dict(color=_COURT_COLOR, linewidth=lw, alpha=_COURT_ALPHA, zorder=3)
 
-    # Outer boundary
-    ax.plot([0, 50], [0, 0], **kw)       # baseline
-    ax.plot([0, 0], [0, 47], **kw)       # left sideline
-    ax.plot([50, 50], [0, 47], **kw)     # right sideline
-    ax.plot([0, 50], [47, 47], **kw)     # half-court line
+    # ---- Outer boundary ----
+    ax.plot([0, 50], [_BASELINE_Y, _BASELINE_Y], **kw)               # baseline
+    ax.plot([0, 0],  [_BASELINE_Y, _COURT_CROP_Y_MAX], **kw)         # left sideline
+    ax.plot([50, 50], [_BASELINE_Y, _COURT_CROP_Y_MAX], **kw)        # right sideline
 
-    # Paint / lane (16 ft wide, 19 ft deep in NCAA)
+    # ---- Paint / lane ----
+    # NCAA lane: 12 ft wide (x = 19–31), 19 ft from baseline to FT line.
     paint = Rectangle(
-        (17, 0), 16, 19,
-        linewidth=lw, edgecolor=_COURT_COLOR, facecolor="none", alpha=_COURT_ALPHA, zorder=3
+        (_PAINT_LEFT_X, _BASELINE_Y), _PAINT_WIDTH, _PAINT_HEIGHT,
+        linewidth=lw, edgecolor=_COURT_COLOR, facecolor="none",
+        alpha=_COURT_ALPHA, zorder=3,
     )
     ax.add_patch(paint)
 
-    # Free-throw circle (solid upper half, dashed lower half)
-    ft_circle = Arc(
-        (25, 19), width=12, height=12,
+    # ---- Backboard (short line behind the basket) ----
+    ax.plot([22, 28], [_BACKBOARD_Y, _BACKBOARD_Y],
+            linewidth=lw * 1.2, color=_COURT_COLOR,
+            alpha=_COURT_ALPHA * 0.8, zorder=4)
+
+    # ---- Restricted area arc (4 ft radius from basket center) ----
+    restricted = Arc(
+        (_BASKET_X, _BASKET_Y), width=8, height=8,
         angle=0, theta1=0, theta2=180,
-        linewidth=lw, color=_COURT_COLOR, alpha=_COURT_ALPHA, zorder=3
+        linewidth=lw * 0.8, color=_COURT_COLOR,
+        alpha=_COURT_ALPHA * 0.7, zorder=3,
     )
-    ax.add_patch(ft_circle)
-    ft_circle_dash = Arc(
-        (25, 19), width=12, height=12,
-        angle=0, theta1=180, theta2=360,
-        linewidth=lw, color=_COURT_COLOR, alpha=_COURT_ALPHA * 0.5,
-        linestyle="--", zorder=3
+    ax.add_patch(restricted)
+
+    # ---- Free-throw circle: r = 6 ft, center at FT line ----
+    ft_solid = Arc(
+        (_BASKET_X, _FT_LINE_Y), width=12, height=12,
+        angle=0, theta1=0, theta2=180,          # solid upper half (above FT line)
+        linewidth=lw, color=_COURT_COLOR, alpha=_COURT_ALPHA, zorder=3,
     )
-    ax.add_patch(ft_circle_dash)
+    ax.add_patch(ft_solid)
+    ft_dash = Arc(
+        (_BASKET_X, _FT_LINE_Y), width=12, height=12,
+        angle=0, theta1=180, theta2=360,         # dashed lower half (inside paint)
+        linewidth=lw, color=_COURT_COLOR, alpha=_COURT_ALPHA * 0.45,
+        linestyle="--", zorder=3,
+    )
+    ax.add_patch(ft_dash)
 
-    # Three-point arc (NCAA: ~22.15 ESPN units from basket)
-    # Corner-three lines run from baseline to where arc begins (~y=3.15)
-    corner_x_left = 25 - 22.15
-    corner_x_right = 25 + 22.15
-    corner_y = 3.15
+    # ---- Three-point arc (NCAA radius ≈ 22.15 ft from basket center) ----
+    # Corner-three straight lines run parallel to the sideline from the
+    # baseline up to where they meet the arc.
+    arc_radius = 22.15
+    corner_x_l = _BASKET_X - arc_radius   # ≈ 2.85
+    corner_x_r = _BASKET_X + arc_radius   # ≈ 47.15
 
-    ax.plot([corner_x_left, corner_x_left], [0, corner_y], **kw)
-    ax.plot([corner_x_right, corner_x_right], [0, corner_y], **kw)
+    # y where the arc intersects the corner-three straight line:
+    #   y_join = sqrt(r² − (corner_x − basket_x)²) — but corner_x IS at
+    #   distance r from basket_x, so y_join ≈ 0.  We compute it precisely.
+    dx = abs(corner_x_r - _BASKET_X)
+    y_join_sq = arc_radius ** 2 - dx ** 2
+    y_join = float(np.sqrt(max(y_join_sq, 0.0)))  # ≈ 0.0
 
-    arc_angle1 = float(np.degrees(np.arctan2(corner_y, corner_x_left - 25)))
-    arc_angle2 = float(np.degrees(np.arctan2(corner_y, corner_x_right - 25)))
+    # Straight portions from baseline up to the arc join point
+    ax.plot([corner_x_l, corner_x_l], [_BASELINE_Y, y_join], **kw)
+    ax.plot([corner_x_r, corner_x_r], [_BASELINE_Y, y_join], **kw)
+
+    # Arc from right corner join to left corner join
+    theta_r = float(np.degrees(np.arctan2(y_join, corner_x_r - _BASKET_X)))
+    theta_l = float(np.degrees(np.arctan2(y_join, corner_x_l - _BASKET_X)))
     three_arc = Arc(
-        (25, 0), width=44.3, height=44.3,
-        angle=0, theta1=arc_angle2, theta2=arc_angle1,
-        linewidth=lw, color=_COURT_COLOR, alpha=_COURT_ALPHA, zorder=3
+        (_BASKET_X, _BASKET_Y), width=arc_radius * 2, height=arc_radius * 2,
+        angle=0, theta1=theta_r, theta2=theta_l,
+        linewidth=lw, color=_COURT_COLOR, alpha=_COURT_ALPHA, zorder=3,
     )
     ax.add_patch(three_arc)
 
-    # Rim
+    # ---- Rim (small filled circle at basket) ----
     rim = Circle(
-        (25, 0), radius=0.75,
-        linewidth=lw, edgecolor=_COURT_COLOR, facecolor="none",
-        alpha=min(1.0, _COURT_ALPHA + 0.2), zorder=4
+        (_BASKET_X, _BASKET_Y), radius=0.9,
+        linewidth=lw, edgecolor=_COURT_COLOR, facecolor="#334155",
+        alpha=min(1.0, _COURT_ALPHA + 0.25), zorder=5,
     )
     ax.add_patch(rim)
 
-    # Backboard
-    ax.plot([23.0, 27.0], [-0.5, -0.5], **kw)
-
+    # ---- Axes / aspect ----
     ax.set_xlim(0, 50)
-    ax.set_ylim(-1, 47)
+    ax.set_ylim(_COURT_CROP_Y_MIN, _COURT_CROP_Y_MAX)
     ax.set_aspect("equal")
     ax.axis("off")
 
@@ -212,30 +268,43 @@ class TheCourtHasAColdSpot(Analysis):
     title = "The Court Has a Cold Spot"
     description = (
         "How defensive intensity creates expanding cold zones as the tournament deepens — "
-        "First Weekend vs Final Four+ shot efficiency heatmaps."
+        "Round of 64 & 32 vs Final Four+ shot efficiency heatmaps."
     )
 
     # Populated in analyze(), consumed in plot()
     _overall_fg_pct: float = 0.45
     _total_shots: int = 0
     _year_range: str = ""
-    _group_counts: dict
+    _group_counts: dict = {}
 
     def analyze(self, data: TournamentData) -> pd.DataFrame:
-        plays = data.plays.copy()
+        plays = data.plays  # read-only reference; no mutation below
 
         # Filter to tracked field-goal attempts with valid coordinates
         shots = plays[
             plays["shot_x"].notna()
             & plays["free_throw"].fillna(False).eq(False)
-        ].copy()
+        ].copy()  # first copy: we mutate shot_x/shot_y below
 
         shots["shot_x"] = pd.to_numeric(shots["shot_x"], errors="coerce")
         shots["shot_y"] = pd.to_numeric(shots["shot_y"], errors="coerce")
         shots = shots.dropna(subset=["shot_x", "shot_y", "shot_outcome"])
 
         # Coordinates not reliable before 2014
-        shots = shots[shots["year"] >= 2014].copy()
+        shots = shots[shots["year"] >= 2014]
+
+        # Drop sentinel/garbage values (ESPN encodes missing as INT_MIN ≈ -2.1e9).
+        # Threshold: any coordinate outside the physical court bounds is noise.
+        shots = shots[
+            (shots["shot_x"] >= -1) & (shots["shot_x"] <= 51)
+            & (shots["shot_y"] >= -10) & (shots["shot_y"] <= 60)
+        ]
+
+        # Clamp to physical court bounds.  A handful of corner threes have
+        # shot_y slightly < 0 (behind the baseline); clamping to 0 puts them
+        # in the at-rim bin row, which keeps the grid aligned to the court.
+        shots["shot_x"] = shots["shot_x"].clip(lower=0.0, upper=50.0)
+        shots["shot_y"] = shots["shot_y"].clip(lower=0.0, upper=47.0)
 
         # Infer round names from schedule, join onto shots via game_id
         sched_with_rounds = _infer_rounds(data.schedule)
@@ -271,19 +340,11 @@ class TheCourtHasAColdSpot(Analysis):
         # Compute zone efficiency per group
         frames: list[pd.DataFrame] = []
 
-        # All-rounds baseline (used for overall FG% already; include for reference)
-        all_zones = _compute_zone_fg(shots, min_attempts=1)
-        all_zones["round_group"] = _GROUP_ALL
-        frames.append(all_zones)
-
-        for group, min_att in [
-            (_GROUP_FIRST_WEEKEND, _MIN_ATTEMPTS),
-            (_GROUP_FINAL_FOUR, _MIN_ATTEMPTS_FF),
-        ]:
+        for group in [_GROUP_FIRST_WEEKEND, _GROUP_FINAL_FOUR]:
             subset = shots[shots["round_group"] == group]
             if len(subset) == 0:
                 continue
-            zones = _compute_zone_fg(subset, min_attempts=min_att)
+            zones = _compute_zone_fg(subset, min_attempts=_MIN_ATTEMPTS)
             zones["round_group"] = group
             frames.append(zones)
 
@@ -291,7 +352,7 @@ class TheCourtHasAColdSpot(Analysis):
 
     def plot(self, results: pd.DataFrame) -> Figure:
         groups = [_GROUP_FIRST_WEEKEND, _GROUP_FINAL_FOUR]
-        panel_titles = ["First Weekend", "Final Four+"]
+        panel_titles = [_GROUP_FIRST_WEEKEND, _GROUP_FINAL_FOUR]
 
         # Colormap range from the two main groups
         main = results[results["round_group"].isin(groups)]
@@ -303,56 +364,62 @@ class TheCourtHasAColdSpot(Analysis):
 
         vcenter = float(np.clip(self._overall_fg_pct, vmin + 0.001, vmax - 0.001))
         norm = TwoSlopeNorm(vmin=vmin, vcenter=vcenter, vmax=vmax)
-        cmap = plt.cm.RdBu_r  # type: ignore[attr-defined]
+        # Cyan → slate → red: cyan pops against the dark background;
+        # RdBu_r's blue end blends into the #1e293b axes background.
+        cmap = LinearSegmentedColormap.from_list(
+            "court_efficiency",
+            ["#06b6d4", "#64748b", "#ef4444"],
+            N=256,
+        )
 
         # --- Figure ---
-        fig = plt.figure(figsize=(18, 10))
+        fig = plt.figure(figsize=(18, 8))
         fig.patch.set_facecolor("#0f172a")
 
-        fig.text(
-            0.5, 0.97,
-            "The Court Has a Cold Spot",
-            ha="center", va="top",
-            fontsize=20, fontweight="bold", color="#f1f5f9",
-        )
-        fig.text(
-            0.5, 0.92,
-            f"Field-goal percentage by court zone — NCAA Tournament {self._year_range}  ·  "
-            "Red = above average  ·  Blue = below average",
-            ha="center", va="top",
-            fontsize=11, color="#94a3b8",
-        )
-
-        ax_l = fig.add_axes([0.04, 0.11, 0.43, 0.76])
-        ax_r = fig.add_axes([0.52, 0.11, 0.43, 0.76])
+        # Court is 50 wide × (_COURT_CROP_Y_MAX − _COURT_CROP_Y_MIN) tall in
+        # data coords.  We use equal aspect, so panel height in figure space ≈
+        # panel_width × (crop_range / 50).  Panels placed with a gap for symmetry.
+        ax_l = fig.add_axes([0.03, 0.13, 0.44, 0.78])
+        ax_r = fig.add_axes([0.51, 0.13, 0.44, 0.78])
 
         for ax, group, title in zip([ax_l, ax_r], groups, panel_titles):
             ax.set_facecolor("#1e293b")
 
-            # Heatmap rectangles first (below court lines)
+            # Heatmap rectangles first (below court lines).
+            # Extract zone arrays up-front so cmap/norm are applied vectorised
+            # over the whole group at once rather than row-by-row via iterrows.
             group_data = results[results["round_group"] == group]
-            for _, row in group_data.iterrows():
-                bx = int(row["bin_x"]) * _BIN_SIZE
-                by = int(row["bin_y"]) * _BIN_SIZE
-                fg = float(row["fg_pct"])
-                att = int(row["attempts"])
+            bxs = group_data["bin_x"].to_numpy(dtype=int) * _BIN_SIZE
+            bys = group_data["bin_y"].to_numpy(dtype=int) * _BIN_SIZE
+            fgs = group_data["fg_pct"].to_numpy(dtype=float)
+            atts = group_data["attempts"].to_numpy(dtype=int)
+            colors = cmap(norm(fgs))                           # (N, 4) RGBA array
+            alphas = np.clip(atts / 150, 0.45, 0.92)
+            half = _BIN_SIZE / 2
 
-                color = cmap(norm(fg))
-                alpha = float(np.clip(att / 150, 0.45, 0.92))
+            for bx, by, fg, color, alpha in zip(bxs, bys, fgs, colors, alphas):
+                # Skip bins whose label center falls outside the visible crop
+                label_y = by + half
+                if label_y > _COURT_CROP_Y_MAX or label_y < _COURT_CROP_Y_MIN:
+                    continue
 
                 ax.add_patch(Rectangle(
                     (bx, by), _BIN_SIZE, _BIN_SIZE,
                     facecolor=color, edgecolor="none",
-                    alpha=alpha, zorder=2,
+                    alpha=float(alpha), zorder=2,
                 ))
-
-                # FG% label
                 ax.text(
-                    bx + _BIN_SIZE / 2, by + _BIN_SIZE / 2,
+                    bx + half, label_y,
                     f"{fg:.0%}",
                     ha="center", va="center",
-                    fontsize=6.5, color="white", alpha=0.85,
-                    fontweight="bold", zorder=5,
+                    fontsize=10, color="white", alpha=0.9,
+                    fontweight="bold", zorder=6,
+                    bbox=dict(
+                        boxstyle="round,pad=0.15",
+                        facecolor="black",
+                        alpha=0.35,
+                        edgecolor="none",
+                    ),
                 )
 
             # Court lines on top
@@ -361,20 +428,20 @@ class TheCourtHasAColdSpot(Analysis):
             n_shots = self._group_counts.get(group, 0)
             ax.set_title(
                 f"{title}\n{n_shots:,} field-goal attempts",
-                fontsize=13, fontweight="bold", color="#f1f5f9", pad=8,
+                fontsize=17, fontweight="bold", color="#f1f5f9", pad=8,
             )
 
         # --- Shared colorbar ---
         sm = ScalarMappable(cmap=cmap, norm=norm)
         sm.set_array([])
-        cbar_ax = fig.add_axes([0.20, 0.045, 0.60, 0.022])
+        cbar_ax = fig.add_axes([0.20, 0.08, 0.60, 0.022])
         cb = fig.colorbar(sm, cax=cbar_ax, orientation="horizontal")
         cb.set_label(
             f"Field-Goal %  (overall tournament avg: {self._overall_fg_pct:.1%}  =  center of scale)",
-            color="#94a3b8", fontsize=9,
+            color="#94a3b8", fontsize=13,
         )
         cb.ax.xaxis.set_tick_params(color="#94a3b8")
-        plt.setp(cb.ax.xaxis.get_ticklabels(), color="#94a3b8", fontsize=8)
+        plt.setp(cb.ax.xaxis.get_ticklabels(), color="#94a3b8", fontsize=12)
         cb.outline.set_edgecolor("#334155")
 
         tick_vals = np.linspace(vmin, vmax, 6)
@@ -383,11 +450,11 @@ class TheCourtHasAColdSpot(Analysis):
 
         # --- Footer ---
         fig.text(
-            0.04, 0.01,
+            0.01, 0.01,
             f"n = {self._total_shots:,} field-goal attempts ({self._year_range})  ·  "
-            f"Zones with <{_MIN_ATTEMPTS} FGA excluded (Final Four+: <{_MIN_ATTEMPTS_FF})  ·  "
+            f"Zones with <{_MIN_ATTEMPTS} FGA excluded  ·  "
             "Shot coordinates unavailable before 2014",
-            fontsize=7.5, color=COLORS["neutral"],
+            fontsize=11, color=COLORS["neutral"],
         )
         add_source_note(fig)
 

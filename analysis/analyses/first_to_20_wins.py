@@ -17,11 +17,10 @@ from analysis.data_loader import TournamentData
 from analysis.plotting import (
     COLORS,
     add_source_note,
-    add_threshold_line,
     create_figure,
 )
 
-_MILESTONES = [10, 15, 20, 25, 30, 35, 40, 45, 50]
+_MILESTONES = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50]
 _NEARLY_DETERMINISTIC_RATE = 0.90
 
 
@@ -136,11 +135,7 @@ class FirstTo20Wins(Analysis):
         return agg
 
     def plot(self, results: pd.DataFrame) -> Figure:
-        fig, ax = create_figure(
-            title="First to 20 Wins?",
-            subtitle="Win rate for the team that reaches each point milestone first",
-            figsize=(12, 7),
-        )
+        fig, ax = create_figure(figsize=(12, 7))
 
         if results.empty or (results["games"] > 0).sum() == 0:
             ax.text(0.5, 0.5, "No data", ha="center", va="center", transform=ax.transAxes)
@@ -164,17 +159,9 @@ class FirstTo20Wins(Analysis):
                 f"n={int(row['games'])}",
                 ha="center",
                 va="bottom",
-                fontsize=8,
+                fontsize=12,
                 color=COLORS["neutral"],
             )
-
-        add_threshold_line(
-            ax,
-            0.50,
-            "Coin flip (50%)",
-            axis="y",
-            color=COLORS["highlight"],
-        )
 
         deterministic = plotted[plotted["win_rate"] >= _NEARLY_DETERMINISTIC_RATE]
         if not deterministic.empty:
@@ -184,7 +171,7 @@ class FirstTo20Wins(Analysis):
                 xy=(float(row["milestone"]), float(row["win_rate"])),
                 xytext=(12, 12),
                 textcoords="offset points",
-                fontsize=9,
+                fontsize=13,
                 color=COLORS["highlight"],
                 arrowprops=dict(arrowstyle="->", color=COLORS["highlight"], lw=1.2),
             )
@@ -209,12 +196,12 @@ class FirstTo20Wins(Analysis):
             else f"{games_max:,} games"
         )
         fig.text(
-            0.13,
-            0.02,
-            f"n = {games_text} · Milestones 10–50 · {year_text}",
-            fontsize=8,
+            0.01,
+            0.01,
+            f"n = {games_text} · Milestones 5–50 · {year_text}",
+            fontsize=12,
             color=COLORS["neutral"],
         )
         add_source_note(fig)
-        fig.tight_layout()
+        fig.tight_layout(rect=[0, 0.03, 1, 1.0])
         return fig

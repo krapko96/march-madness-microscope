@@ -11,25 +11,29 @@ To add a new analysis:
 """
 
 from analysis.analyses import (
-    cinderalla_second_changes,
+    cinderella_second_chances,
     choke_clock,
     crowd_wants_upsets,
     first_to_20_wins,
     garbage_time,
     one_man_wrecking_crew,
+    the_court_has_a_cold_spot,
     the_mid_range_extinction_event,
+    the_three_point_trap,
     the_timeout_effect,
     where_does_the_time_go,
 )
 
 __all__ = [
-    "cinderalla_second_changes",
+    "cinderella_second_chances",
     "choke_clock",
     "crowd_wants_upsets",
     "first_to_20_wins",
     "garbage_time",
     "one_man_wrecking_crew",
+    "the_court_has_a_cold_spot",
     "the_mid_range_extinction_event",
+    "the_three_point_trap",
     "the_timeout_effect",
     "where_does_the_time_go",
 ]

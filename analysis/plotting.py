@@ -34,6 +34,29 @@ SEED_PALETTE: list[str] = [
 ]
 
 
+# Tier palette for upset severity (choke_clock, etc.)
+TIER_COLORS: dict[str, str] = {
+    "Minor (1-4)":      "#94a3b8",  # slate-400
+    "Mild (5-6)":       "#38bdf8",  # sky-400
+    "Major (7-9)":      "#fb923c",  # orange-400
+    "Cinderella (10+)": "#f87171",  # red-400
+}
+
+# Round palette for tournament rounds (where_does_the_time_go, etc.)
+ROUND_COLORS: dict[str, str] = {
+    "First Four":    "#60a5fa",  # blue-400
+    "Round of 64":   "#818cf8",  # indigo-400
+    "Round of 32":   "#a78bfa",  # violet-400
+    "Sweet 16":      "#f472b6",  # pink-400
+    "Elite Eight":   "#fb923c",  # orange-400
+    "Final Four":    "#facc15",  # yellow-400
+    "Championship":  "#4ade80",  # green-400
+}
+
+# Accent pair for two-group comparisons (one_man_wrecking_crew, etc.)
+ACCENT_PAIR: tuple[str, str] = ("#818cf8", "#fb923c")  # indigo-400, orange-400
+
+
 def seed_color(seed: int) -> str:
     """Return a hex color for a given seed (1–16)."""
     idx = max(0, min(15, seed - 1))
@@ -62,9 +85,9 @@ def apply_theme() -> None:
             "axes.edgecolor": "#334155",
             "axes.labelcolor": "#cbd5e1",
             "axes.titlecolor": "#f1f5f9",
-            "axes.titlesize": 14,
+            "axes.titlesize": 20,
             "axes.titleweight": "bold",
-            "axes.labelsize": 11,
+            "axes.labelsize": 18,
             "axes.spines.top": False,
             "axes.spines.right": False,
             "axes.grid": True,
@@ -74,15 +97,15 @@ def apply_theme() -> None:
             # Ticks
             "xtick.color": "#94a3b8",
             "ytick.color": "#94a3b8",
-            "xtick.labelsize": 9,
-            "ytick.labelsize": 9,
+            "xtick.labelsize": 15,
+            "ytick.labelsize": 15,
             # Lines
             "lines.linewidth": 2.0,
             # Legend
             "legend.facecolor": "#1e293b",
             "legend.edgecolor": "#334155",
             "legend.labelcolor": "#cbd5e1",
-            "legend.fontsize": 9,
+            "legend.fontsize": 15,
             # Text
             "text.color": "#cbd5e1",
             "font.family": "sans-serif",
@@ -96,23 +119,17 @@ def apply_theme() -> None:
 # ---------------------------------------------------------------------------
 
 def create_figure(
-    title: str,
-    subtitle: str = "",
     figsize: tuple[float, float] = (12, 7),
+    **_kwargs,
 ) -> tuple[Figure, Axes]:
-    """Create a themed figure with an optional two-line title block.
+    """Create a themed figure.
+
+    Titles are intentionally omitted — blog prose provides context.
 
     Returns:
         (fig, ax) — the Figure and its primary Axes.
     """
     fig, ax = plt.subplots(figsize=figsize)
-
-    if subtitle:
-        fig.suptitle(title, fontsize=16, fontweight="bold", color="#f1f5f9", y=0.97)
-        ax.set_title(subtitle, fontsize=10, color="#94a3b8", pad=10)
-    else:
-        ax.set_title(title, fontsize=15, fontweight="bold")
-
     return fig, ax
 
 
@@ -128,7 +145,7 @@ def annotate_point(
     *,
     color: str = COLORS["highlight"],
     offset: tuple[float, float] = (12, 12),
-    fontsize: int = 9,
+    fontsize: int = 13,
 ) -> None:
     """Annotate a specific data point with an arrow and label."""
     ax.annotate(
@@ -149,7 +166,7 @@ def add_threshold_line(
     axis: str = "y",
     color: str = COLORS["highlight"],
     linestyle: str = "--",
-    fontsize: int = 9,
+    fontsize: int = 13,
 ) -> None:
     """Draw a labeled horizontal or vertical reference line."""
     if axis == "y":
@@ -183,7 +200,7 @@ def add_source_note(fig: Figure, note: str = "Data: ESPN via espn.com") -> None:
         note,
         ha="right",
         va="bottom",
-        fontsize=7,
+        fontsize=10,
         color="#475569",
         style="italic",
     )

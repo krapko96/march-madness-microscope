@@ -10,10 +10,11 @@ from __future__ import annotations
 import pandas as pd
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
+from matplotlib.ticker import PercentFormatter
 
 from analysis.base import Analysis
 from analysis.data_loader import TournamentData
-from analysis.plotting import COLORS, add_source_note, add_threshold_line, create_figure
+from analysis.plotting import ACCENT_PAIR, COLORS, add_source_note, add_threshold_line, create_figure
 
 _BIN_WIDTH = 5  # percentage points per bucket
 _MIN_TEAM_POINTS = 20  # filter out garbage/incomplete games
@@ -109,13 +110,7 @@ class OneManWreckingCrew(Analysis):
         return merged[["game_id", "action_team", "top_scorer_pct", "is_favorite", "won", "seed_diff", "is_mega_fav", "is_cinderella"]].dropna()
 
     def plot(self, results: pd.DataFrame) -> Figure:
-        from matplotlib.ticker import PercentFormatter
-
-        fig, ax = create_figure(
-            title="One-Man Wrecking Crew",
-            subtitle="Win rate by top scorer's share of team points — by seed-gap tier",
-            figsize=(14, 8),
-        )
+        fig, ax = create_figure(figsize=(14, 8))
 
         # Bin top_scorer_pct into 5-point buckets (e.g. 15→20, 20→25, …, 50+)
         max_pct = results["top_scorer_pct"].max()
@@ -167,7 +162,7 @@ class OneManWreckingCrew(Analysis):
                         row["win_rate"] + 0.012,
                         f"n={int(row['games'])}",
                         ha="center",
-                        fontsize=6,
+                        fontsize=13,
                         color=color,
                         alpha=0.7,
                     )
@@ -179,8 +174,8 @@ class OneManWreckingCrew(Analysis):
 
         for df, color, label, linestyle, lw, zorder in [
             (results,                              COLORS["neutral"],  "All teams",        "--", 1.8, 2),
-            (results[results["is_mega_fav"]],      "#818cf8",          "Mega Fav (10+)",   "-",  2.5, 4),
-            (results[results["is_cinderella"]],    "#fb923c",          "Cinderella (10+)", "-",  2.5, 4),
+            (results[results["is_mega_fav"]],      ACCENT_PAIR[0],     "Mega Fav (10+)",   "-",  2.5, 4),
+            (results[results["is_cinderella"]],    ACCENT_PAIR[1],     "Cinderella (10+)", "-",  2.5, 4),
         ]:
             handle = _plot_line(df, color, label, linestyle, lw, zorder, True)
             if handle:
@@ -192,21 +187,21 @@ class OneManWreckingCrew(Analysis):
         ax.set_ylabel("Win Rate")
         ax.set_xlim(bin_edges[0] - 2, bin_edges[-1] + 2)
         ax.set_xticks(bin_mids)
-        ax.set_xticklabels(bin_labels, fontsize=8, rotation=15, ha="right")
+        ax.set_xticklabels(bin_labels, rotation=15, ha="right")
         ax.yaxis.set_major_formatter(PercentFormatter(1.0))
         ax.set_ylim(0, 1.05)
 
-        ax.legend(handles=legend_handles, loc="upper right", ncol=1, fontsize=9,
+        ax.legend(handles=legend_handles, loc="upper right", ncol=1,
                   handlelength=1.8, handletextpad=0.6)
 
         n_teams = len(results)
         n_games = results["game_id"].nunique()
-        fig.tight_layout(rect=[0, 0.05, 1, 0.95])
+        fig.tight_layout(rect=[0, 0.03, 1, 1.0])
         fig.text(
-            0.13,
+            0.01,
             0.01,
             f"n = {n_teams:,} team-games across {n_games:,} games · min {_MIN_TEAM_POINTS} pts attributed · 2009–2025",
-            fontsize=8,
+            fontsize=13,
             color=COLORS["neutral"],
         )
         add_source_note(fig)

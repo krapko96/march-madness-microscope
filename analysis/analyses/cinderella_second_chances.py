@@ -15,12 +15,6 @@ from analysis.base import Analysis
 from analysis.data_loader import TournamentData
 from analysis.plotting import COLORS, add_source_note, create_figure
 
-_FAMOUS_CINDERELLAS: dict[tuple[int, str], str] = {
-    (2022, "401408578"): "Saint Peter's 2022",
-    (2021, "401310905"): "Oral Roberts 2021",
-    (2018, "401025813"): "UMBC 2018",
-}
-
 _RESULT_COLUMNS = [
     "game_id",
     "year",
@@ -31,7 +25,6 @@ _RESULT_COLUMNS = [
     "result_type",
     "underdog_team",
     "favorite_team",
-    "cinderella_label",
 ]
 
 
@@ -171,13 +164,6 @@ class CinderellaSecondChances(Analysis):
         merged["upset"] = merged["underdog_score"] > merged["favorite_score"]
         merged["result_type"] = np.where(merged["upset"], "Upset", "Chalk Holds")
 
-        merged["cinderella_label"] = merged.apply(
-            lambda row: _FAMOUS_CINDERELLAS.get((int(row["year"]), str(row["game_id"])))
-            if bool(row["upset"])
-            else None,
-            axis=1,
-        )
-
         self._n_games = int(len(merged))
         self._n_upsets = int(merged["upset"].sum())
         self._year_min = int(merged["year"].min())
@@ -188,11 +174,7 @@ class CinderellaSecondChances(Analysis):
         return merged[_RESULT_COLUMNS].copy()
 
     def plot(self, results: pd.DataFrame) -> Figure:
-        fig, ax = create_figure(
-            title="Second-Chance Cinderellas",
-            subtitle="Seed gap vs offensive rebound rate differential (underdog - favorite)",
-            figsize=(13, 8),
-        )
+        fig, ax = create_figure(figsize=(13, 8))
 
         if results.empty:
             ax.text(0.5, 0.5, "No data", ha="center", va="center", transform=ax.transAxes)
@@ -243,24 +225,6 @@ class CinderellaSecondChances(Analysis):
                 zorder=4,
             )
 
-        label_offsets: dict[str, tuple[float, float]] = {
-            "Saint Peter's 2022": (0.20, 0.030),
-            "Oral Roberts 2021": (0.20, 0.016),
-            "UMBC 2018": (0.20, -0.028),
-        }
-        labeled = results[results["cinderella_label"].notna()]
-        for _, row in labeled.iterrows():
-            label = str(row["cinderella_label"])
-            dx, dy = label_offsets.get(label, (0.20, 0.020))
-            ax.annotate(
-                label,
-                xy=(row["seed_diff"], row["oreb_rate_diff"]),
-                xytext=(row["seed_diff"] + dx, row["oreb_rate_diff"] + dy),
-                fontsize=9,
-                color=COLORS["highlight"],
-                arrowprops=dict(arrowstyle="->", color=COLORS["highlight"], lw=1.1),
-            )
-
         ax.set_xlabel("Seed Differential (underdog seed - favorite seed)")
         ax.set_ylabel("Offensive Rebound Rate Differential")
         ax.yaxis.set_major_formatter(PercentFormatter(1.0))
@@ -272,16 +236,16 @@ class CinderellaSecondChances(Analysis):
         ax.legend(loc="upper left")
 
         fig.text(
-            0.13,
-            0.02,
+            0.01,
+            0.01,
             (
                 f"n = {self._n_games:,} seeded games ({self._n_upsets:,} upsets) "
                 f"· mean ORB rate diff: upsets {self._mean_upset_diff:+.1%}, chalk {self._mean_chalk_diff:+.1%} "
                 f"· {self._year_min}–{self._year_max}"
             ),
-            fontsize=8,
+            fontsize=12,
             color=COLORS["neutral"],
         )
         add_source_note(fig)
-        fig.tight_layout(rect=[0, 0.04, 1, 0.95])
+        fig.tight_layout(rect=[0, 0.03, 1, 1.0])
         return fig

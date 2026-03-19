@@ -32,9 +32,10 @@ from analysis.plotting import (
 _BASKET_X = 25.0
 _BASKET_Y = 0.0
 
-# Zone distance thresholds (ESPN coordinate units)
+# Zone distance thresholds (feet from basket center in ESPN coordinates).
+# NCAA three-point arc is 22 ft 1¾ in ≈ 22.15 ft from basket center.
 _RIM_MAX = 5.0
-_MID_MAX = 19.0
+_MID_MAX = 22.15
 
 _ZONES = ["Rim", "Mid-Range", "Three"]
 _ZONE_COLORS = [
@@ -94,11 +95,7 @@ class MidRangeExtinctionEvent(Analysis):
         return grouped
 
     def plot(self, results: pd.DataFrame) -> Figure:
-        fig, ax = create_figure(
-            title="The Mid-Range Extinction Event",
-            subtitle="Share of field-goal attempts by shot zone — NCAA Tournament 2014–2025",
-            figsize=(14, 8),
-        )
+        fig, ax = create_figure(figsize=(14, 8))
 
         # Pivot to wide format: index=year, columns=zone, values=share
         wide = (
@@ -122,7 +119,7 @@ class MidRangeExtinctionEvent(Analysis):
                 band_mid[mid_idx],
                 zone,
                 color="white",
-                fontsize=11,
+                fontsize=15,
                 fontweight="bold",
                 ha="center",
                 va="center",
@@ -142,16 +139,16 @@ class MidRangeExtinctionEvent(Analysis):
             Patch(facecolor=color, label=zone, alpha=0.85)
             for zone, color in zip(_ZONES, _ZONE_COLORS)
         ]
-        ax.legend(handles=legend_handles, loc="upper right", fontsize=9)
+        ax.legend(handles=legend_handles, loc="upper right")
 
         # --- Footer ---
         fig.text(
-            0.13, 0.02,
+            0.01, 0.01,
             f"n = {self._total_shots:,} field-goal attempts ({self._year_range})"
             "  ·  Shot coordinates not available before 2014",
-            fontsize=8,
+            fontsize=12,
             color=COLORS["neutral"],
         )
         add_source_note(fig)
-        fig.tight_layout(rect=[0, 0.04, 1, 0.95])
+        fig.tight_layout(rect=[0, 0.03, 1, 1.0])
         return fig

@@ -1,12 +1,14 @@
 [project]
 name = "march-madness-microscope"
 version = "0.1.0"
-description = "Add your description here"
+description = "Play-by-play analysis of every NCAA Tournament game (2009–2025), scraped from ESPN"
 readme = "README.md"
+license = { text = "MIT" }
 requires-python = ">=3.12"
 dependencies = [
     "pandas>=3.0.1",
     "requests>=2.32.5",
     "matplotlib>=3.10",
     "numpy>=2.2",
+    "datasets>=4.8.2",
 ]
